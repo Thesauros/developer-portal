@@ -1,4 +1,5 @@
 "use client";
+import { typedAmount } from "../../../lib/amount-input.mjs";
 import { useMemo, useState } from "react";
 import { DAY } from "../../../lib/vault-metrics.mjs";
 import { PLANNED_PERFORMANCE_FEE } from "../../../lib/vault-facts.mjs";
@@ -22,7 +23,7 @@ const near = (series, at) =>
 export default function WhatIf({ book, navigate }) {
   const [amount, setAmount] = useState("10000");
   const [days, setDays] = useState(30);
-  const value = Number(String(amount).replace(/[^\d.]/g, "")) || 0;
+  const value = Number(amount) || 0;
   const ours = book.product.record.measure.series;
   const index = book.index;
   const result = useMemo(() => {
@@ -69,7 +70,7 @@ export default function WhatIf({ book, navigate }) {
               <input
                 inputMode="decimal"
                 value={amount}
-                onChange={(event) => setAmount(event.target.value)}
+                onChange={(event) => setAmount(typedAmount(event.target.value, { digits: 9 }))}
                 aria-label="Amount"
               />
               USDC

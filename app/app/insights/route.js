@@ -1,3 +1,4 @@
+import { navigationRedirect } from "../../../lib/navigation-guard.mjs";
 import { workspaceSession } from "../../../lib/auth.mjs";
 import { accountInsights, marketInsights } from "../../../lib/insights.mjs";
 import { refreshVaultEvents } from "../../../lib/vault-events.mjs";
@@ -6,6 +7,8 @@ import { vaults } from "../../../lib/vault-contracts.mjs";
 export const dynamic = "force-dynamic";
 const headers = { "Cache-Control": "private, no-store" };
 export async function GET(request) {
+  const away = navigationRedirect(request);
+  if (away) return away;
   const query = new URL(request.url).searchParams;
   // Vault rates and allocation are public. Anything about a wallet is not.
   if (query.get("kind") !== "account") {

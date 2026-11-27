@@ -3587,3 +3587,239 @@
     left: 240px;
   }
 }
+
+/* 2026-11-27, TS-426. The key of a comparison chart: above the plot, every
+   line once, with its figure on the day read. A grid, so switching what the
+   chart shows never moves a key or the plot under it. */
+.chartKey {
+  margin-bottom: 10px;
+}
+.chartKeyWhen {
+  margin: 0 0 6px;
+  color: var(--ink-3);
+  font-size: 12.5px;
+}
+.chartKey ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 6px 18px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.chartKey li {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  color: var(--ink-2);
+  font-size: 13.5px;
+}
+.chartKey li > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chartKey li[data-strong] > span {
+  color: var(--ink);
+}
+.chartKey li > strong {
+  margin-left: auto;
+  padding-left: 6px;
+  color: var(--ink);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.chartKey li > svg,
+.chartKey li > .keyHatch {
+  flex: none;
+  margin: 0;
+}
+.chartNote {
+  margin-top: 8px;
+  color: var(--ink-3);
+  font-size: 13px;
+  line-height: 1.5;
+  max-width: 72ch;
+}
+/* The comparison's switches sit on their own row; the caption under them
+   keeps two lines of room, so a shorter caption does not pull the chart up. */
+.versusHead {
+  display: block;
+  margin-bottom: 0;
+}
+.versusHead .controlsRow {
+  margin-bottom: 10px;
+}
+.versusHead .chartCaption,
+.chartCaption {
+  min-height: 2.9em;
+  margin-bottom: 10px;
+  line-height: 1.45;
+}
+@media (max-width: 560px) {
+  .versusHead .chartCaption,
+  .chartCaption {
+    min-height: 4.35em;
+  }
+}
+/* The scoreboard: three figure columns of one width, wide enough for the
+   widest figure; the row names and the column names wrap. */
+.versus {
+  grid-template-columns: minmax(0, 1fr) minmax(300px, 380px);
+}
+.scoreTable {
+  table-layout: fixed;
+  width: 100%;
+}
+.scoreTable thead th:first-child,
+.scoreTable tbody th[scope="row"] {
+  width: 34%;
+}
+.scoreTable thead th.num,
+.scoreTable td.num {
+  width: 22%;
+  padding-left: 8px;
+  font-variant-numeric: tabular-nums;
+}
+.scoreTable thead th.num {
+  vertical-align: bottom;
+  line-height: 1.3;
+  white-space: normal;
+}
+.scoreTable td.num {
+  white-space: nowrap;
+}
+.scoreTable th[scope="row"] {
+  line-height: 1.35;
+}
+@media (max-width: 1099px) {
+  .versus {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* 2026-11-27, TS-426 item 2. A transaction whose outcome is not known yet.
+   While it is being sent: one calm line. When the page needs the person:
+   what happened, then what to do, each control enabled when it can work. */
+.pendingLine {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 1280px;
+  margin: 16px auto 0 !important;
+  background: var(--blue-wash);
+  color: var(--ink);
+  font-size: 14px;
+}
+.pendingLine a {
+  color: var(--blue-deep);
+  white-space: nowrap;
+}
+.pendingDot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--blue);
+  animation: pendingPulse 1.6s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+@keyframes pendingPulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pendingDot {
+    animation: none;
+  }
+}
+.recovery {
+  display: grid;
+  gap: 14px;
+  max-width: 1280px;
+  margin: 16px auto 0 !important;
+  padding: 18px 20px;
+  border: 1px solid rgba(143, 82, 0, 0.18);
+  color: var(--ink);
+}
+.recoveryText strong {
+  display: block;
+  font-size: 15.5px;
+  font-weight: 500;
+}
+.recoveryText p {
+  max-width: 70ch;
+  margin-top: 4px;
+  color: var(--ink-2);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.recoveryActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+}
+.recoveryActions .secondary {
+  background: #fff;
+}
+.recoveryLink {
+  color: var(--blue-deep);
+  font-size: 14px;
+}
+.hashForm {
+  display: grid;
+  gap: 6px;
+  max-width: 640px;
+  padding-top: 14px;
+  border-top: 1px solid rgba(143, 82, 0, 0.14);
+}
+.hashForm label {
+  color: var(--ink-2);
+  font-size: 13px;
+}
+.hashForm > div {
+  display: flex;
+  gap: 10px;
+}
+.hashForm input {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  background: #fff;
+  color: var(--ink);
+  font: 13.5px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+.hashForm input:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 1px;
+}
+.hashForm input[aria-invalid="true"] {
+  border-color: #c4322f;
+}
+.hashForm .secondary {
+  flex: none;
+  background: #fff;
+}
+.hashForm .hint,
+.hashForm .hintBad {
+  margin: 0;
+}
+@media (max-width: 560px) {
+  .hashForm > div {
+    flex-direction: column;
+  }
+  .recovery {
+    padding: 16px;
+  }
+}

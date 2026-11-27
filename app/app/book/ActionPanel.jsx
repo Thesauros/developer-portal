@@ -1,4 +1,5 @@
 "use client";
+import { typedAmount } from "../../../lib/amount-input.mjs";
 import { useEffect, useRef, useState } from "react";
 import { useConnectModal } from "@rainbow-me/rainbowkit";
 import { formatUnits } from "viem";
@@ -164,7 +165,7 @@ function GuestForm({ vault, action, setAction }) {
               autoComplete="off"
               placeholder="0.00"
               value={amount}
-              onChange={(event) => remember(event.target.value)}
+              onChange={(event) => remember(typedAmount(event.target.value))}
             />
             {vault.token}
           </span>
@@ -254,11 +255,9 @@ function BatchForm({ vault, batch, action, setAction, initial, navigate, wallet 
     : 0n;
   const needsApproval = deposit && parsed != null && allowance < parsed;
   const minimum = chain?.limits?.minDeposit;
+  // The same room the page states, in units.
   const room =
-    chain?.limits?.maxEpochDeposits != null
-      ? BigInt(chain.limits.maxEpochDeposits) -
-        BigInt(chain.accounting?.pendingDeposits ?? 0)
-      : null;
+    vault.batchRoom != null ? BigInt(Math.round(vault.batchRoom * 1e6)) : null;
   const shares =
     !deposit && parsed != null && /^\d+$/.test(String(price ?? ""))
       ? useAll
@@ -357,7 +356,7 @@ function BatchForm({ vault, batch, action, setAction, initial, navigate, wallet 
                 value={amount}
                 disabled={batch.busy}
                 onChange={(event) => {
-                  setAmount(event.target.value);
+                  setAmount(typedAmount(event.target.value));
                   setUseAll(false);
                 }}
               />

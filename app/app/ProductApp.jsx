@@ -8,7 +8,8 @@ import useEarnAccount from "./useEarnAccount";
 import useInsights from "./book/useInsights";
 import InstitutionSettings from "./book/InstitutionSettings";
 import BrandLoading from "../ui/BrandLoading";
-import { buildBook, PRODUCT } from "../../lib/vault-book.mjs";
+import { buildBook } from "../../lib/vault-book.mjs";
+import PendingBanner from "./book/PendingBanner";
 import { crosschain } from "../../lib/crosschain-config.mjs";
 import { migrationDestination } from "../../lib/migration-destination.mjs";
 import useBatchVault from "./book/useBatchVault";
@@ -284,8 +285,12 @@ export default function ProductApp({ mode = "individual", user }) {
         markets: history.data?.markets || null,
         networkIndexes: history.data?.networkIndexes || null,
         depositsOpen,
+        ownDeposit:
+          batch.lastDone?.kind === "deposit" && Number(batch.lastDone.input) > 0
+            ? { amount: Number(batch.lastDone.input), at: batch.lastDone.at }
+            : null,
       }),
-    [market.data, account.vaults, mine.data, history.data, batch.feed],
+    [market.data, account.vaults, mine.data, history.data, batch.feed, batch.lastDone],
   );
   const move = useMemo(
     () => moveSummary(migration, book.account.previous),
@@ -535,61 +540,7 @@ export default function ProductApp({ mode = "individual", user }) {
             {error}
           </p>
         )}
-        {batch.pending && (
-          <div className={`${b.banner} ${b.systemBanner}`} role="status">
-            <p>
-              A transaction on {PRODUCT.token} {PRODUCT.tag} is still
-              unconfirmed. New actions stay locked until it is checked.
-            </p>
-            <div className={b.requestActions}>
-              {batch.pending.hash && (
-                <a
-                  href={crosschain.explorer + "/tx/" + batch.pending.hash}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  View transaction ↗
-                </a>
-              )}
-              <label className={b.field}>
-                <span>
-                  {batch.pending.hash
-                    ? "Replaced it in your wallet? Paste the new hash"
-                    : "Transaction hash from your wallet"}
-                </span>
-                <span className={b.amount}>
-                  <input
-                    placeholder="0x…"
-                    spellCheck={false}
-                    autoComplete="off"
-                    value={batch.recoveryHash}
-                    onChange={(event) =>
-                      batch.setRecoveryHash(event.target.value)
-                    }
-                  />
-                </span>
-              </label>
-              <button
-                className={b.secondary}
-                onClick={batch.recover}
-                disabled={batch.busy}
-              >
-                Check confirmation
-              </button>
-              {batch.retrySaved && (
-                <button
-                  className={b.secondary}
-                  onClick={batch.retrySaved}
-                  disabled={batch.busy}
-                  title="Sends the same request with the same nonce, so it can run only once"
-                >
-                  Reopen in wallet
-                </button>
-              )}
-            </div>
-            {batch.message && <p className={b.hint}>{batch.message}</p>}
-          </div>
-        )}
+        <PendingBanner batch={batch} explorer={crosschain.explorer} />
         {/* Collecting and cancelling happen on rows that then disappear, so
             their outcome is said here, on whichever page the person is. */}
         {batch.message && !batch.busy && ["claim", "cancel"].includes(batch.lastKind) && (

@@ -1,3 +1,4 @@
+import { navigationRedirect } from "../../../lib/navigation-guard.mjs";
 import { workspaceSession } from "../../../lib/auth.mjs";
 import { vaults, getVault } from "../../../lib/vault-contracts.mjs";
 import { vaultClients } from "../../../lib/vault-rpc.mjs";
@@ -80,6 +81,8 @@ async function snapshot(
   return promise;
 }
 export async function GET(request) {
+  const away = navigationRedirect(request);
+  if (away) return away;
   const session = await workspaceSession(request.headers);
   if (!session?.user.walletAddress)
     return Response.json(
