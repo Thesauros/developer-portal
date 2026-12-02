@@ -68,12 +68,7 @@ export function compareLines(ours, index, oursName = "Thesauros", { oursRate, in
     ...(index.references || []).filter((ref) => ref.id === "aave" || ref.id === "tbills").map((ref) => ({
       id: ref.id,
       name: ref.name,
-      short:
-        ref.id === "tbills"
-          ? "T-bills (Ondo USDY)"
-          : ref.share != null
-            ? `${ref.name.replace(" alone", "")} only, ${ref.share.toFixed(0)}% of Market Average`
-            : ref.name,
+      short: ref.id === "tbills" ? "T-bills (Ondo USDY)" : ref.name,
       tiny: ref.id === "tbills" ? "T-bills" : ref.name.replace(" alone", ""),
       color: COMPARE_COLORS[ref.id] || "#8a94a6",
       series: ref.series,
@@ -123,13 +118,15 @@ export function referenceNote(index) {
   const lenders = refs.filter((ref) => ref.id !== "tbills");
   const bills = refs.find((ref) => ref.id === "tbills");
   const parts = [];
-  if (lenders.length)
+  for (const ref of lenders) {
+    const lender = ref.name.replace(" alone", "");
     parts.push(
-      `${lenders.map((ref) => ref.name).join(" and ")}: the Market Average built only from that lender’s markets` +
-        (lenders.every((ref) => ref.share != null)
-          ? `, ${lenders.map((ref) => ref.share.toFixed(0) + "%").join(" and ")} of it.`
-          : "."),
+      `${ref.name}: the same calculation over ${lender}’s markets only.` +
+        (ref.share != null
+          ? ` ${lender} holds ${ref.share.toFixed(0)}% of the money the Market Average counts, so the two lines run close.`
+          : ""),
     );
+  }
   if (bills) parts.push("T-bills: Ondo USDY, a token backed by short US Treasuries, after its issuer’s fee.");
   return parts.join(" ") || null;
 }
@@ -231,7 +228,7 @@ export const VIEWS = [
 export const viewLede = (view, token, start) =>
   view === "rate"
     ? `Yearly rate, averaged over the 30 days before each day`
-    : `What 10,000 ${token} earned since ${dateLabel(start, false)}, and the rate it works out to a year`;
+    : `What 10,000 ${token} earned since ${dateLabel(start, false)}`;
 
 export function IndexComparison({ book }) {
   const compact = false;
@@ -257,12 +254,14 @@ export function IndexComparison({ book }) {
   return (
     <div className={b.versus}>
       <div className={b.versusChart}>
+        {/* The switches stay where they are; the caption under them may
+            change length without moving them or the chart. */}
         <div className={b.versusHead}>
-          <span className={b.quiet}>{viewLede(view, "USDC", start)}</span>
           <div className={b.controlsRow}>
             <Segmented label="View" value={view} onChange={setView} options={VIEWS} />
             <Segmented label="Period" value={days} onChange={setDays} options={PERIODS} />
           </div>
+          <p className={b.chartCaption}>{viewLede(view, "USDC", start)}.</p>
         </div>
         <ComparisonChart
           lines={lines}
@@ -271,15 +270,22 @@ export function IndexComparison({ book }) {
           markers={indexMarkers(index)}
           mode={view}
         />
+        {referenceNote(index) && <p className={b.chartNote}>{referenceNote(index)}</p>}
       </div>
-      {!compact && verdict && days !== 30 && (
-        <p className={b.verdictLine}>
-          {days ? `Over ${days} days` : "Over the whole period"}: Thesauros{" "}
-          {pct(verdict.ours)}, the Market Average{" "}
-          {pct(verdict.index)}, <VsIndex diff={verdict.gap} />.
-        </p>
-      )}
+      {/* The verdict and the score share one column beside the chart, so a
+          verdict that comes and goes with the period never pushes the score
+          under the chart and everything below it down the page. */}
       {!compact && (
+      <div className={b.versusSide}>
+      <p className={b.verdictLine}>
+        {verdict && days !== 30 && (
+          <>
+            {days ? `Over ${days} days` : "Over the whole period"}: Thesauros{" "}
+            {pct(verdict.ours)}, the Market Average{" "}
+            {pct(verdict.index)}, <VsIndex diff={verdict.gap} />.
+          </>
+        )}
+      </p>
       <table className={`${b.table} ${b.scoreTable}`}>
         <thead>
           <tr>
@@ -320,6 +326,7 @@ export function IndexComparison({ book }) {
           )}
         </tbody>
       </table>
+      </div>
       )}
       {split?.selection != null && split?.place != null && (
         <GapSplit
@@ -342,8 +349,8 @@ export function IndexComparison({ book }) {
       <p className={b.footnote}>
         Thesauros: every Thesauros USDC vault, the current one and the ones
         before it, chained day by day and weighted by the money each held, from
-        share prices. Market Average: what its markets paid, weighted by size.{" "}
-        {referenceNote(index)} Interest only, before fees.
+        share prices. Market Average: what its markets paid, weighted by size.
+        Interest only, before fees.
       </p>
     </div>
   );
@@ -451,6 +458,18 @@ export default function IndexPage({ book, navigate }) {
           )}
         </p>
       )}
+      {/* Only USDC has a vault taking deposits to set against its index: say
+          so where the comparison would be, instead of it just being gone. */}
+      {symbol !== "USDC" &&
+        (book.vaults || []).some((vault) => vault.token === symbol) &&
+        (book.vaults || [])
+          .filter((vault) => vault.token === symbol)
+          .every((vault) => vault.previous) && (
+          <p className={b.footnote}>
+            Thesauros is compared with the USDC Market Average only. The{" "}
+            {symbol} vault is a previous vault: it takes no new deposits.
+          </p>
+        )}
       {symbol === "USDC" && (
         <Section
           id="against"
@@ -494,16 +513,34 @@ export default function IndexPage({ book, navigate }) {
         }
       >
         <div className={b.tableWrap}>
+          {/* One set of columns for every grouping: Weight, Size and Rate
+              stay where they are when the grouping changes, and the name of a
+              protocol or network takes the room of market, network and asset. */}
           <table className={`${b.table} ${b.stack} ${b.indexTable}`}>
+            <colgroup>
+              <col className={b.colMarket} />
+              <col className={b.colNetwork} />
+              <col className={b.colAsset} />
+              <col className={b.colWeight} />
+              <col className={b.colNumber} />
+              <col className={b.colNumber} />
+              <col className={b.colApproved} />
+            </colgroup>
             <thead>
               <tr>
-                <th>{by === "market" ? "Market" : by === "network" ? "Network" : "Protocol"}</th>
-                {by === "market" && <th>Network</th>}
-                {by === "market" && <th>Asset</th>}
-                <th className={b.weightHead}>Weight</th>
+                {by === "market" ? (
+                  <>
+                    <th>Market</th>
+                    <th>Network</th>
+                    <th>Asset</th>
+                  </>
+                ) : (
+                  <th colSpan={3}>{by === "network" ? "Network" : "Protocol"}</th>
+                )}
+                <th>Weight</th>
                 <th className={b.num}>Size, USD</th>
                 <th className={b.num}>Rate now</th>
-                {by === "market" && <th>Approved for</th>}
+                {by === "market" ? <th>Approved for</th> : <th aria-hidden="true" />}
               </tr>
             </thead>
             <tbody>
@@ -571,7 +608,7 @@ export default function IndexPage({ book, navigate }) {
                   ))
                 : groups.map((row) => (
                     <tr key={row.name}>
-                      <td data-cell="vault">
+                      <td data-cell="vault" colSpan={3}>
                         <span className={b.market}>
                           {by === "network" && NETWORK[row.name]?.icon && (
                             <img src={NETWORK[row.name].icon} width="18" height="18" alt="" />
@@ -600,6 +637,7 @@ export default function IndexPage({ book, navigate }) {
                       <td className={b.num} data-label="Rate now">
                         {pct(row.rate)}
                       </td>
+                      <td className={b.blankCell} aria-hidden="true" />
                     </tr>
                   ))}
             </tbody>

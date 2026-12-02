@@ -67,6 +67,9 @@ export default function useBatchVault(user, enabled = true, migration = null) {
     [error, setError] = useState("");
   const [loading, setLoading] = useState(enabled),
     [revision, setRevision] = useState(0);
+  // `signing`: this tab is preparing a transaction or waiting on the wallet
+  // and the network for it, as opposed to checking one already sent.
+  const [signing, setSigning] = useState(false);
   const [busy, setBusy] = useState(false),
     [message, setMessage] = useState(""),
     [succeeded, setSucceeded] = useState(false),
@@ -221,6 +224,7 @@ export default function useBatchVault(user, enabled = true, migration = null) {
     }
     locks.add(key);
     setBusy(true);
+    setSigning(true);
     setMessage("");
     setSucceeded(false);
     setLastDone(null);
@@ -278,6 +282,9 @@ export default function useBatchVault(user, enabled = true, migration = null) {
       setSucceeded(true);
       setLastDone({ kind, input, at: Date.now() });
       refresh();
+      // The vault's figures are shared and kept for 15 seconds: read them
+      // again once the reading in front of this request has expired.
+      setTimeout(refresh, 16_000);
       return true;
     } catch (failure) {
       const rejected =
@@ -293,6 +300,7 @@ export default function useBatchVault(user, enabled = true, migration = null) {
     } finally {
       locks.delete(key);
       setBusy(false);
+      setSigning(false);
     }
   }
   // Reopen the saved request in the wallet with the nonce it reserved. Whatever
@@ -318,6 +326,7 @@ export default function useBatchVault(user, enabled = true, migration = null) {
     return underWalletLock(async () => {
       locks.add(key);
       setBusy(true);
+      setSigning(true);
       try {
         if (
           !sameAddress(pending.owner, owner) ||
@@ -370,20 +379,23 @@ export default function useBatchVault(user, enabled = true, migration = null) {
       } finally {
         locks.delete(key);
         setBusy(false);
+        setSigning(false);
         refresh();
       }
     });
   }
-  async function recover() {
+  // `quiet`: the automatic check of a saved hash. It says nothing while the
+  // transaction is simply not confirmed yet, and never holds the page busy.
+  async function recover(quiet = false) {
     if (busy || locks.has(key) || !pending) return;
     // A hash typed in wins: it may be the replacement of the saved one.
-    const hash = recoveryHash || pending.hash;
+    const hash = (quiet ? "" : recoveryHash) || pending.hash;
     if (!/^0x[0-9a-f]{64}$/i.test(hash || "")) {
-      setMessage("Enter the transaction hash from your wallet.");
+      if (!quiet) setMessage("Paste the transaction hash from your wallet: 0x and 64 characters.");
       return;
     }
     locks.add(key);
-    setBusy(true);
+    if (!quiet) setBusy(true);
     try {
       if (
         !sameAddress(pending.owner, owner) ||
@@ -493,14 +505,25 @@ export default function useBatchVault(user, enabled = true, migration = null) {
       }
       refresh();
     } catch {
-      setMessage(
-        "The matching transaction is not confirmed. Check your wallet or explorer before retrying.",
-      );
+      if (!quiet)
+        setMessage(
+          "Base has no confirmation of this transaction yet. If your wallet shows it as sent, wait a minute and check again.",
+        );
     } finally {
       locks.delete(key);
       setBusy(false);
     }
   }
+  // A transaction with a known hash is checked by itself until it settles:
+  // reading the chain needs no signature.
+  useEffect(() => {
+    if (!enabled || !pending?.hash || busy) return undefined;
+    const timer = setInterval(() => {
+      if (!document.hidden) recover(true);
+    }, 15000);
+    return () => clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [enabled, pending?.hash, busy]);
   // Collecting and cancelling never depend on the data service being healthy.
   const blocked =
     busy ||
@@ -515,6 +538,7 @@ export default function useBatchVault(user, enabled = true, migration = null) {
     error,
     loading,
     busy,
+    signing,
     message,
     succeeded,
     lastDone,

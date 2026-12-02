@@ -444,6 +444,22 @@ test("a batch says how much room it has left", () => {
   // Without a limit read from the contract nothing is claimed.
   assert.equal(buildBook({ market, batch: batchFeed, now }).vault.batchRoom, null);
 });
+test("the room is the open batch's own deposits, with this wallet's latest request", () => {
+  const vault = {
+    ...batchFeed.vault,
+    limits: { minDeposit: "1000000", maxEpochDeposits: "100000000000" },
+    // Older batches still settling are not counted against the open one.
+    accounting: { ...batchFeed.vault.accounting, pendingDeposits: "7000000" },
+    epoch: { ...batchFeed.vault.epoch, depositAssets: "2000000" },
+    observedAt: now - 5000,
+  };
+  const room = (extra) =>
+    buildBook({ market, batch: { ...batchFeed, vault }, now, ...extra }).vault.batchRoom;
+  assert.equal(room({}), 99998);
+  // A request made after the reading counts at once; one before it is in it.
+  assert.equal(room({ ownDeposit: { amount: 1, at: now - 1000 } }), 99997);
+  assert.equal(room({ ownDeposit: { amount: 1, at: now - 9000 } }), 99998);
+});
 test("the balance is the vault's; money in previous vaults and wallets is listed apart", () => {
   const book = buildBook({
     market,

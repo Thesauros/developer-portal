@@ -26,9 +26,19 @@ export async function generateMetadata({ params }) {
     robots: { index: false, follow: false },
   };
 }
+// The addresses the app answers. Anything else under a mode is not a page:
+// it must not open Portfolio as if the address were right.
+function knownView(view = []) {
+  if (!view.length) return true;
+  const [first, ...rest] = view;
+  // Old vault and market addresses (/vaults, /vaults/<id>, /vaults/markets).
+  if (first === "vaults") return rest.length <= 1;
+  return rest.length === 0 && first in VIEW_TITLES;
+}
 export default async function Page({ params }) {
-  const { mode } = await params;
+  const { mode, view } = await params;
   if (!["individual", "institution"].includes(mode)) notFound();
+  if (!knownView(view)) notFound();
   const requestHeaders = await headers();
   if (mode === "institution") {
     const session = await institutionSession(requestHeaders);

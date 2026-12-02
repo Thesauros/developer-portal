@@ -1,6 +1,6 @@
 "use client";
 import { useMemo, useState } from "react";
-import { CASH_COLOR, marketColor } from "../../../lib/vault-book.mjs";
+import { positionColor, spreadOver } from "../../../lib/vault-book.mjs";
 import { DAY, measuredRate, pricePoints } from "../../../lib/vault-metrics.mjs";
 import ActionPanel, { Notice, RequestRow, batchClosing } from "./ActionPanel";
 import WhatIf from "./WhatIf";
@@ -14,6 +14,7 @@ import {
 } from "./IndexPage";
 import {
   ago,
+  batchEvery,
   compact,
   MeasuredRate,
   money,
@@ -40,24 +41,9 @@ const listOf = (items) =>
 // The line the product is compared by: what Thesauros earned for depositors.
 const RECORD_NAME = "Thesauros USDC";
 
-// How often a batch closes, from the open batch's own limits.
-function batchEvery(vault) {
-  const epoch = vault.epoch;
-  if (!epoch?.openedAt || !epoch.earliestCloseAt || !epoch.latestCloseAt) return null;
-  const hours = (seconds) => {
-    const value = seconds / 3600;
-    return Number.isInteger(value) ? String(value) : value.toFixed(1);
-  };
-  const min = epoch.earliestCloseAt - epoch.openedAt;
-  const max = epoch.latestCloseAt - epoch.openedAt;
-  if (!(min > 0) || !(max >= min)) return null;
-  return min === max ? `${hours(min)} hours` : `${hours(min)} to ${hours(max)} hours`;
-}
-
 function Header({ vault, product }) {
   const record = product.record;
   const every = batchEvery(vault);
-  const longest = Math.max(0, ...(vault.gaps?.gaps || []).map((gap) => gap.hours));
   return (
     <header className={b.vaultHead}>
       <div className={b.vaultName}>
@@ -118,8 +104,7 @@ function Header({ vault, product }) {
           <dt>Withdrawals</dt>
           <dd>In batches</dd>
           <small>
-            {every ? `every ${every}` : "no time is promised"}
-            {longest >= 24 ? `, longest wait ${Math.round(longest / 24)} days` : ""}
+            every {every}
           </small>
         </div>
       </dl>
@@ -305,7 +290,7 @@ function Lent({ vault }) {
     >
       {rows.length ? (
         <>
-          <AllocationBar rows={vault.allocation} height={10} />
+          <AllocationBar rows={rows} height={10} />
           <div className={b.tableWrap}>
             <table className={`${b.table} ${b.lentTable}`}>
               <thead>
@@ -323,9 +308,7 @@ function Lent({ vault }) {
                       <span className={b.market}>
                         <i
                           className={b.swatch}
-                          style={{
-                            background: row.kind === "market" ? marketColor(row.name) : CASH_COLOR,
-                          }}
+                          style={{ background: positionColor(row, spreadOver(rows)) }}
                         />
                         {row.logo && (
                           <img src={"/brand/protocols/" + row.logo + ".png"} width="18" height="18" alt="" />
@@ -383,7 +366,7 @@ function Terms({ vault }) {
           <dd>{closing?.late ? "Late" : vault.open.withdrawals ? "Open" : "Paused"}</dd>
           <small>
             {closing?.text ||
-              "Requests settle together at the next valuation. No time is promised."}
+              `Requests settle together when the batch closes, every ${batchEvery(vault)}.`}
           </small>
         </div>
         <div>

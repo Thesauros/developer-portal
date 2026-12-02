@@ -54,6 +54,20 @@ export function ago(seconds) {
   if (seconds < 129600) return Math.round(seconds / 3600) + " hours ago";
   return Math.round(seconds / 86400) + " days ago";
 }
+// How often a batch closes, from the open batch's own limits: "1 to 2 hours".
+// Without them, what the vault is set to do.
+export function batchEvery(vault) {
+  const epoch = vault?.epoch;
+  const hours = (seconds) => {
+    const value = seconds / 3600;
+    return Number.isInteger(value) ? String(value) : value.toFixed(1);
+  };
+  const min = epoch ? epoch.earliestCloseAt - epoch.openedAt : NaN;
+  const max = epoch ? epoch.latestCloseAt - epoch.openedAt : NaN;
+  if (!(min > 0) || !(max >= min)) return "1 to 2 hours";
+  return min === max ? `${hours(min)} hours` : `${hours(min)} to ${hours(max)} hours`;
+}
+
 export const short = (value) =>
   value ? value.slice(0, 6) + "…" + value.slice(-4) : "—";
 

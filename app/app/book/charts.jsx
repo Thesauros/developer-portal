@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useId, useMemo, useState } from "react";
-import { CASH_COLOR, marketColor } from "../../../lib/vault-book.mjs";
+import { CASH_COLOR, marketColor, positionColor, spreadOver } from "../../../lib/vault-book.mjs";
 import { earnedSeries } from "../../../lib/blue-chip-index.mjs";
 import { clock, dateLabel, money, pct } from "./parts";
 import b from "./book.module.css";
@@ -57,6 +57,7 @@ export function Sparkline({ points, width = 72, height = 22 }) {
 // Where the money is, as one bar. Colour follows the market, never its rank.
 export function AllocationBar({ rows, height = 8 }) {
   const parts = (rows || []).filter((row) => (row.share || 0) > 0);
+  const spread = spreadOver(rows);
   if (!parts.length) return <span className={b.barEmpty} style={{ height }} />;
   return (
     <span className={b.allocationBar} style={{ height }} aria-hidden="true">
@@ -65,8 +66,7 @@ export function AllocationBar({ rows, height = 8 }) {
           key={row.key}
           style={{
             flexGrow: Math.max(row.share, 1.2),
-            background:
-              row.kind === "market" ? marketColor(row.name) : CASH_COLOR,
+            background: positionColor(row, spread),
           }}
           title={`${row.name}${row.network ? " on " + row.network : ""}: ${row.share.toFixed(1)}%`}
         />
@@ -661,11 +661,12 @@ export function ComparisonChart({
       </div>
     );
   const narrow = (width || 720) < 560;
+  // Every line is named once, in the key above the plot, with its figure: the
+  // line ends carry a dot, not a second label that collides with its neighbour.
   const W = width || 720,
     H = height,
     left = 44,
-    // On a phone the rates go in the readout below, so the plot keeps the width.
-    right = narrow ? 14 : 178,
+    right = 16,
     top = 24,
     bottom = 26;
   const all = usable.flatMap((line) => line.points);
@@ -695,7 +696,27 @@ export function ComparisonChart({
   const ahead = aheadStretches(oursLine, marketLine);
   const grid = [];
   for (let level = yLo; level <= yHi; level += step) grid.push(level);
-  const shownMarkers = (markers || []).filter((marker) => marker.at > t0 && marker.at < t1);
+  // Marker labels share one line above the plot: a label that would run into
+  // the one before it takes its short form, or none if even that does not fit.
+  const shownMarkers = [];
+  for (const marker of (markers || [])
+    .filter((item) => item.at > t0 && item.at < t1)
+    .sort((p, q) => p.at - q.at)) {
+    const at = x(marker.at);
+    const end = at > (W - right) * 0.6;
+    const span = (text) => {
+      const width = text.length * 6.6;
+      return end ? [at - 6 - width, at - 6] : [at + 6, at + 6 + width];
+    };
+    const free = (text) =>
+      shownMarkers.every(
+        (other) => !other.text || span(text)[0] > other.span[1] + 8 || span(text)[1] < other.span[0] - 8,
+      );
+    const text = [narrow ? null : marker.label, marker.short || marker.label]
+      .filter(Boolean)
+      .find(free);
+    shownMarkers.push({ ...marker, text, end, span: text ? span(text) : [at, at] });
+  }
   const nearest = (points, at) =>
     points.reduce((a, c) => (Math.abs(c.at - at) < Math.abs(a.at - at) ? c : a));
   function move(event) {
@@ -706,17 +727,16 @@ export function ComparisonChart({
         ((W - left - right) / Math.max(t1 - t0, 1));
     setHover(Math.min(Math.max(at, t0), t1));
   }
-  // End labels may not collide: push them apart, then back inside the plot.
-  const gap = narrow ? 15 : 17;
-  const ends = usable
-    .map((line) => ({ line, y: y(line.points.at(-1).value) }))
-    .sort((a, c) => a.y - c.y);
-  for (let i = 1; i < ends.length; i++)
-    if (ends[i].y - ends[i - 1].y < gap) ends[i].y = ends[i - 1].y + gap;
-  const overflow = ends.length ? ends.at(-1).y - (H - bottom) : 0;
-  if (overflow > 0) for (const end of ends) end.y -= overflow;
   // A finger lifting off keeps the day it chose; a mouse leaving clears it.
   const shownAt = hover ?? t1;
+  const figure = (line) =>
+    mode === "rate"
+      ? `${(hover == null ? line.rate : nearest(line.points, shownAt).value).toFixed(2)}%`
+      : `+${money(nearest(line.points, shownAt).value)}`;
+  const aheadBy =
+    oursLine && marketLine
+      ? valueAt(oursLine.points, shownAt) - valueAt(marketLine.points, shownAt)
+      : null;
   const fmt = (v) =>
     mode === "rate"
       ? v.toFixed(step < 0.1 ? 2 : step < 1 ? 1 : 0) + "%"
@@ -725,6 +745,45 @@ export function ComparisonChart({
         : v.toFixed(Number.isInteger(step) ? 0 : 1);
   return (
     <div ref={box} className={b.chartBox}>
+      <div className={b.chartKey} aria-live="polite">
+        <p className={b.chartKeyWhen}>
+          {mode === "rate"
+            ? `30-day rate on ${niceDay(shownAt)}`
+            : `Earned by ${niceDay(shownAt)}, in ${token}`}
+        </p>
+        <ul>
+          {usable.map((line) => (
+            <li key={line.id} data-strong={line.strong || undefined}>
+              <svg width="22" height="10" viewBox="0 0 22 10" aria-hidden="true">
+                <line
+                  x1="2"
+                  y1="5"
+                  x2="20"
+                  y2="5"
+                  stroke={line.color}
+                  strokeWidth={line.id === "thesauros" ? 3 : line.strong ? 2 : 1.6}
+                  strokeDasharray={line.strong ? undefined : COMPARE_DASH[line.id] || "5 4"}
+                  strokeLinecap="round"
+                />
+              </svg>
+              <span>{narrow ? line.tiny || line.short || line.name : line.short || line.name}</span>
+              <strong>{figure(line)}</strong>
+            </li>
+          ))}
+          {ahead.length > 0 && oursLine && marketLine && (
+            <li>
+              <i className={b.keyHatch} aria-hidden="true" />
+              <span>Ahead of Market Average</span>
+              {hover != null && aheadBy > 0 && (
+                <strong>
+                  +{aheadBy.toFixed(2)}
+                  {mode === "rate" ? " pts" : ""}
+                </strong>
+              )}
+            </li>
+          )}
+        </ul>
+      </div>
       <svg
         className={b.chart}
         width={W}
@@ -754,14 +813,16 @@ export function ComparisonChart({
               y2={H - bottom}
               className={b.markerLine}
             />
-            <text
-              x={x(marker.at) + (x(marker.at) > (W - right) * 0.6 ? -6 : 6)}
-              y={top - 1}
-              textAnchor={x(marker.at) > (W - right) * 0.6 ? "end" : "start"}
-              className={b.axis}
-            >
-              {narrow ? marker.short || marker.label : marker.label}
-            </text>
+            {marker.text && (
+              <text
+                x={x(marker.at) + (marker.end ? -6 : 6)}
+                y={top - 1}
+                textAnchor={marker.end ? "end" : "start"}
+                className={b.axis}
+              >
+                {marker.text}
+              </text>
+            )}
           </g>
         ))}
         {grid.map((level) => (
@@ -814,9 +875,10 @@ export function ComparisonChart({
             strokeLinecap="round"
           />
         ))}
-        {(narrow ? [] : ends).map(({ line, y: labelY }) => (
-          <g key={line.id}>
+        {hover == null &&
+          usable.map((line) => (
             <circle
+              key={line.id}
               cx={x(line.points.at(-1).at)}
               cy={y(line.points.at(-1).value)}
               r={line.strong ? 4 : 3}
@@ -824,20 +886,7 @@ export function ComparisonChart({
               stroke="#fff"
               strokeWidth="2"
             />
-            <text
-              x={W - right + 12}
-              y={labelY + 4}
-              className={line.strong ? b.endStrong : b.endLabel}
-            >
-              <tspan className={b.endValue}>
-                {mode === "rate"
-                  ? line.rate.toFixed(2) + "%"
-                  : "+" + money(line.points.at(-1).value, line.points.at(-1).value >= 1000 ? 0 : 2)}
-              </tspan>{" "}
-              {line.tiny || line.short || line.name}
-            </text>
-          </g>
-        ))}
+          ))}
         {hover != null && (
           <>
             <line
@@ -870,48 +919,6 @@ export function ComparisonChart({
           {niceDay(t1)}
         </text>
       </svg>
-      <p className={b.chartRead} aria-live="polite">
-        <span>
-          {mode === "rate"
-            ? `30-day rate on ${niceDay(shownAt)}`
-            : narrow && hover == null
-              ? "A year over the period"
-              : `Earned by ${niceDay(shownAt)}, in ${token}`}
-        </span>
-        {ahead.length > 0 && oursLine && marketLine && (
-          <span>
-            <i className={b.keyHatch} aria-hidden="true" /> Ahead of Market Average
-            {hover != null &&
-              (() => {
-                const gain =
-                  valueAt(oursLine.points, shownAt) - valueAt(marketLine.points, shownAt);
-                return gain > 0 ? (
-                  <strong>
-                    {" "}
-                    +{gain.toFixed(2)}
-                    {mode === "rate" ? " pts a year" : ` ${token}`}
-                  </strong>
-                ) : null;
-              })()}
-          </span>
-        )}
-        {usable.map((line) => (
-          <span key={line.id}>
-            <i
-              className={line.strong ? b.key : b.keyDashed}
-              style={line.strong ? { background: line.color } : { borderColor: line.color }}
-            />{" "}
-            {narrow ? line.tiny || line.short || line.name : line.short || line.name}{" "}
-            <strong>
-              {mode === "rate"
-                ? `${(hover == null ? line.rate : nearest(line.points, shownAt).value).toFixed(2)}%`
-                : narrow && hover == null
-                  ? `${line.rate.toFixed(2)}%`
-                  : `+${nearest(line.points, shownAt).value.toFixed(2)}`}
-            </strong>
-          </span>
-        ))}
-      </p>
     </div>
   );
 }
@@ -1271,7 +1278,9 @@ export function GapChart({ points, height = 200, label = "This vault" }) {
         <span>
           <i className={b.key} style={{ background: "var(--ink-4)" }} /> behind
         </span>
-        <span>
+        {/* The week's reading always on a line of its own: sharing the
+            legend's line for some weeks and not others moved the page. */}
+        <span className={b.chartReadLine}>
           {p.partial
             ? `${dateLabel(p.from, false)} to ${dateLabel(p.at, false)}`
             : `Week to ${dateLabel(p.at, false)}`}

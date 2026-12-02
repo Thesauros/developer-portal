@@ -9,6 +9,7 @@ import BalanceChart from "./BalanceChart";
 import { LedgerRows } from "./ledger";
 import { mineLedger, vaultNamer } from "./activity";
 import {
+  batchEvery,
   MeasuredRate,
   money,
   NetworkMarks,
@@ -183,7 +184,7 @@ function Start({ book, navigate }) {
           <div>
             <dt>Withdrawals</dt>
             <dd>In batches</dd>
-            <small>no time is promised</small>
+            <small>every {batchEvery(vault)}</small>
           </div>
         </dl>
         <div className={c.startActions}>
@@ -417,9 +418,13 @@ function Versus({ book, navigate }) {
   );
 }
 
+// Only what can be deposited: USDC on the network the vault takes deposits on.
+// Balances on other networks are the wallet's business, not this page's.
 function Wallet({ book, navigate }) {
   const { vault } = book;
-  const rows = book.account.wallet.filter((row) => row.token === vault.token);
+  const rows = book.account.wallet.filter(
+    (row) => row.token === vault.token && row.network === vault.depositNetwork,
+  );
   if (!rows.length) return null;
   return (
     <Section
@@ -429,7 +434,6 @@ function Wallet({ book, navigate }) {
     >
       <ul className={c.rows}>
         {rows.map((row) => {
-          const here = row.network === vault.depositNetwork;
           return (
             <li key={row.network + row.token}>
               <span className={c.rowName}>
@@ -437,26 +441,18 @@ function Wallet({ book, navigate }) {
                   <NetworkMarks networks={[row.network]} size={16} />
                   {row.token} on {row.network}
                 </strong>
-                <small>
-                  {here
-                    ? "Ready to deposit"
-                    : `Send it to ${vault.depositNetwork} with the bridge in your wallet to deposit`}
-                </small>
+                <small>Ready to deposit</small>
               </span>
               <span className={c.rowAmount}>
                 {money(row.amount)} <small>{row.token}</small>
               </span>
-              {here ? (
-                <button
-                  className={b.secondary}
-                  disabled={!vault.open.deposits}
-                  onClick={() => navigate("earn", null, { action: "deposit" })}
-                >
-                  Deposit
-                </button>
-              ) : (
-                <span />
-              )}
+              <button
+                className={b.secondary}
+                disabled={!vault.open.deposits}
+                onClick={() => navigate("earn", null, { action: "deposit" })}
+              >
+                Deposit
+              </button>
             </li>
           );
         })}

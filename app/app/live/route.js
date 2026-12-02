@@ -1,9 +1,12 @@
+import { navigationRedirect } from "../../../lib/navigation-guard.mjs";
 import { workspaceSession } from "../../../lib/auth.mjs";
 import { overLimit } from "../../../lib/public-guard.mjs";
 import { protocolData } from "../../../lib/live-data.mjs";
 import { marketHistory, marketList } from "../../../lib/market-history.mjs";
 export const dynamic = "force-dynamic";
 export async function GET(request) {
+  const away = navigationRedirect(request);
+  if (away) return away;
   const query = new URL(request.url).searchParams;
   // Market rates are public data. The protocol view carries operational alerts.
   if (query.get("kind") === "protocol") {

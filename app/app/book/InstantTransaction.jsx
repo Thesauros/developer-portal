@@ -1,4 +1,5 @@
 "use client";
+import { typedAmount } from "../../../lib/amount-input.mjs";
 import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { useAccount, useSwitchChain } from "wagmi";
@@ -441,7 +442,7 @@ export function TransactionPanel({
                 autoComplete="off"
                 placeholder="0.00"
                 value={amount}
-                onChange={(ev) => edit(ev.target.value)}
+                onChange={(ev) => edit(typedAmount(ev.target.value))}
                 disabled={busy || !!pending}
                 aria-describedby="earn-available"
                 aria-invalid={!!feedback}
@@ -488,7 +489,7 @@ export function TransactionPanel({
               autoComplete="off"
               placeholder="0.00"
               value={amount}
-              onChange={(ev) => edit(ev.target.value)}
+              onChange={(ev) => edit(typedAmount(ev.target.value))}
               disabled={busy || !!pending}
               aria-describedby={
                 feedback

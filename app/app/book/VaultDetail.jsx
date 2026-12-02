@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { allMarkets } from "../../../lib/crosschain-feed.mjs";
-import { CASH_COLOR, marketColor } from "../../../lib/vault-book.mjs";
+import { positionColor, spreadOver } from "../../../lib/vault-book.mjs";
 import { AllocationBar, AllocationHistory, MoneyMap } from "./charts";
 import { clock, compact, money, pct, Segmented, short, Tier } from "./parts";
 import b from "./book.module.css";
@@ -17,6 +17,30 @@ const listOf = (items) =>
 const listNetworks = (rows) =>
   "On " + [...new Set(rows.map((row) => row.network))].join(", ");
 
+// Positions under 0.1% of the vault are one line, not five rows of 0.0%; the
+// bar above the table draws the same rows, so each part has its line.
+function inUseRows(allocation) {
+  const big = allocation.filter((row) => (row.share ?? 0) >= 0.1 || row.kind !== "market");
+  const small = allocation.filter((row) => row.kind === "market" && (row.share ?? 0) < 0.1);
+  if (small.length < 2) return allocation;
+  const amount = small.reduce((sum, row) => sum + (row.amount || 0), 0);
+  return [
+    ...big,
+    {
+      key: "small",
+      kind: "rest",
+      name: `${small.length} small positions`,
+      note: listNetworks(small),
+      amount,
+      share: small.reduce((sum, row) => sum + (row.share || 0), 0),
+      rate:
+        amount > 0
+          ? small.reduce((sum, row) => sum + (row.amount || 0) * (row.rate || 0), 0) / amount
+          : null,
+    },
+  ];
+}
+
 function ApprovedMarkets({ vault }) {
   const [all, setAll] = useState(false);
   const rows = vault.capital ? allMarkets(vault.capital) : null;
@@ -27,27 +51,7 @@ function ApprovedMarkets({ vault }) {
   const total =
     vault.capital?.held ??
     vault.allocation.reduce((sum, row) => sum + (row.amount || 0), 0);
-  // Positions under 0.1% of the vault are one line, not five rows of 0.0%.
-  const big = vault.allocation.filter((row) => (row.share ?? 0) >= 0.1 || row.kind !== "market");
-  const small = vault.allocation.filter((row) => row.kind === "market" && (row.share ?? 0) < 0.1);
-  const inUse = small.length > 1
-    ? [
-        ...big,
-        {
-          key: "small",
-          kind: "rest",
-          name: `${small.length} small positions`,
-          note: listNetworks(small),
-          amount: small.reduce((sum, row) => sum + (row.amount || 0), 0),
-          share: small.reduce((sum, row) => sum + (row.share || 0), 0),
-          rate:
-            small.reduce((sum, row) => sum + (row.amount || 0), 0) > 0
-              ? small.reduce((sum, row) => sum + (row.amount || 0) * (row.rate || 0), 0) /
-                small.reduce((sum, row) => sum + (row.amount || 0), 0)
-              : null,
-        },
-      ]
-    : vault.allocation;
+  const inUse = inUseRows(vault.allocation);
   const outside = inUse.filter((row) => row.kind === "market" && row.inIndex === false);
   // The current rate, added up so nobody has to take it on trust.
   const sum = inUse
@@ -91,12 +95,7 @@ function ApprovedMarkets({ vault }) {
                   <span className={b.market}>
                     <i
                       className={b.swatch}
-                      style={{
-                        background:
-                          row.kind === "market"
-                            ? marketColor(row.name)
-                            : CASH_COLOR,
-                      }}
+                      style={{ background: positionColor(row, spreadOver(inUse)) }}
                     />
                     {row.logo && (
                       <img
@@ -165,10 +164,9 @@ function ApprovedMarkets({ vault }) {
                 <tr key={row.key} className={b.dim}>
                   <td data-cell="vault">
                     <span className={b.market}>
-                      <i
-                        className={b.swatch}
-                        style={{ background: marketColor(row.name) }}
-                      />
+                      {/* No money here, so no part of the bar above: an
+                          empty mark, not a colour the bar does not have. */}
+                      <i className={`${b.swatch} ${b.swatchEmpty}`} />
                       {row.logo && (
                         <img
                           src={"/brand/protocols/" + row.logo + ".png"}
@@ -300,7 +298,7 @@ export function VaultMarkets({ vault, index }) {
     return <p className={b.quiet}>This could not be read right now.</p>;
   return (
     <>
-      <AllocationBar rows={vault.allocation} height={10} />
+      <AllocationBar rows={inUseRows(vault.allocation)} height={10} />
       <ApprovedMarkets vault={vault} />
       {vault.local?.selection == null && <TierSplit vault={vault} index={index} />}
       <figure className={b.figure}>

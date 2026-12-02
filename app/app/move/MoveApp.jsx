@@ -1,4 +1,5 @@
 "use client";
+import { typedAmount } from "../../../lib/amount-input.mjs";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { getVault } from "../../../lib/vault-contracts.mjs";
 import { MIGRATION_VAULT_IDS } from "../../../lib/migration-state.mjs";
@@ -541,7 +542,7 @@ function Move({ product, model, vault, eth, batch }) {
                         inputMode="decimal"
                         autoComplete="off"
                         value={product.withdrawInput ?? ""}
-                        onChange={(event) => product.setWithdrawInput(event.target.value)}
+                        onChange={(event) => product.setWithdrawInput(typedAmount(event.target.value))}
                         disabled={acting}
                       />
                       <span>USDC</span>
@@ -739,7 +740,7 @@ function Move({ product, model, vault, eth, batch }) {
                     value={product.amountInput ?? ""}
                     onChange={(event) => {
                       setTyped(true);
-                      product.setAmountInput(event.target.value);
+                      product.setAmountInput(typedAmount(event.target.value));
                     }}
                     disabled={acting}
                   />
@@ -836,7 +837,7 @@ function Move({ product, model, vault, eth, batch }) {
           summary={
             stateOf("settle") === "done"
               ? "Settled."
-              : "Deposits settle together when the batch closes: every one to two hours when valuations are on time. No time is promised."
+              : "Deposits settle together when the batch closes, every 1 to 2 hours."
           }
         >
           <p role="status">

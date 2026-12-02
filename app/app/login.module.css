@@ -413,3 +413,10 @@
 .walletSecondary:hover {
   border-color: #196aff;
 }
+
+/* An address in running text reads as a link. */
+.intro a {
+  color: #0b1626;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
