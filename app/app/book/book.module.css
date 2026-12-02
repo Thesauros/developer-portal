@@ -1930,8 +1930,18 @@
   grid-column: 1 / -1;
   margin-top: 0;
 }
-.scoreTable {
+/* Beside the chart: the verdict for the period, then the score. The verdict
+   keeps its two lines when it is empty, so the score does not move. */
+.versusSide {
+  display: grid;
+  align-content: start;
+  gap: 10px;
   align-self: center;
+  min-width: 0;
+}
+.versusSide .verdictLine {
+  min-height: 2.9em;
+  margin: 0;
 }
 .scoreTable th[scope="row"] {
   font-weight: 400;
@@ -1959,8 +1969,33 @@
   color: var(--ink-2);
   max-width: 62ch;
 }
-.weightHead {
-  min-width: 180px;
+/* The members of the Market Average: fixed columns, the same in every
+   grouping, so switching Market, Protocol and Network moves no column. */
+@media (min-width: 901px) {
+  .indexTable {
+    table-layout: fixed;
+  }
+  .colMarket {
+    width: 26%;
+  }
+  .colNetwork {
+    width: 11%;
+  }
+  .colAsset {
+    width: 6%;
+  }
+  .colWeight {
+    width: 14%;
+  }
+  .colNumber {
+    width: 9%;
+  }
+  .colApproved {
+    width: 25%;
+  }
+  .indexTable td {
+    overflow-wrap: anywhere;
+  }
 }
 .weight {
   display: grid;
@@ -2370,6 +2405,11 @@
 .chartRead > span {
   white-space: nowrap;
 }
+.chartRead > .chartReadLine {
+  flex-basis: 100%;
+  margin-left: 0;
+  white-space: normal;
+}
 .markerLine {
   stroke: var(--ink-4);
   stroke-dasharray: 2 3;
@@ -2662,6 +2702,9 @@
   }
   .indexTable td[data-cell="vault"] {
     grid-column: auto !important;
+  }
+  .indexTable .blankCell {
+    display: none !important;
   }
   /* Small labels above weight and rate, so the two numbers say what they are. */
   .indexTable td[data-label]::before {
@@ -3822,4 +3865,16 @@
   .recovery {
     padding: 16px;
   }
+}
+
+/* An amount the vault would refuse: the field says so with its border, the
+   line under it says why. */
+.amount:has(input[aria-invalid="true"]) {
+  border-color: var(--bad);
+}
+
+/* A market approved but holding nothing: it has no colour in the bar. */
+.swatchEmpty {
+  box-shadow: inset 0 0 0 1px var(--ink-4);
+  background: transparent;
 }

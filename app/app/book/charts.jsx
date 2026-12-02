@@ -696,7 +696,27 @@ export function ComparisonChart({
   const ahead = aheadStretches(oursLine, marketLine);
   const grid = [];
   for (let level = yLo; level <= yHi; level += step) grid.push(level);
-  const shownMarkers = (markers || []).filter((marker) => marker.at > t0 && marker.at < t1);
+  // Marker labels share one line above the plot: a label that would run into
+  // the one before it takes its short form, or none if even that does not fit.
+  const shownMarkers = [];
+  for (const marker of (markers || [])
+    .filter((item) => item.at > t0 && item.at < t1)
+    .sort((p, q) => p.at - q.at)) {
+    const at = x(marker.at);
+    const end = at > (W - right) * 0.6;
+    const span = (text) => {
+      const width = text.length * 6.6;
+      return end ? [at - 6 - width, at - 6] : [at + 6, at + 6 + width];
+    };
+    const free = (text) =>
+      shownMarkers.every(
+        (other) => !other.text || span(text)[0] > other.span[1] + 8 || span(text)[1] < other.span[0] - 8,
+      );
+    const text = [narrow ? null : marker.label, marker.short || marker.label]
+      .filter(Boolean)
+      .find(free);
+    shownMarkers.push({ ...marker, text, end, span: text ? span(text) : [at, at] });
+  }
   const nearest = (points, at) =>
     points.reduce((a, c) => (Math.abs(c.at - at) < Math.abs(a.at - at) ? c : a));
   function move(event) {
@@ -793,14 +813,16 @@ export function ComparisonChart({
               y2={H - bottom}
               className={b.markerLine}
             />
-            <text
-              x={x(marker.at) + (x(marker.at) > (W - right) * 0.6 ? -6 : 6)}
-              y={top - 1}
-              textAnchor={x(marker.at) > (W - right) * 0.6 ? "end" : "start"}
-              className={b.axis}
-            >
-              {narrow ? marker.short || marker.label : marker.label}
-            </text>
+            {marker.text && (
+              <text
+                x={x(marker.at) + (marker.end ? -6 : 6)}
+                y={top - 1}
+                textAnchor={marker.end ? "end" : "start"}
+                className={b.axis}
+              >
+                {marker.text}
+              </text>
+            )}
           </g>
         ))}
         {grid.map((level) => (
@@ -1256,7 +1278,9 @@ export function GapChart({ points, height = 200, label = "This vault" }) {
         <span>
           <i className={b.key} style={{ background: "var(--ink-4)" }} /> behind
         </span>
-        <span>
+        {/* The week's reading always on a line of its own: sharing the
+            legend's line for some weeks and not others moved the page. */}
+        <span className={b.chartReadLine}>
           {p.partial
             ? `${dateLabel(p.from, false)} to ${dateLabel(p.at, false)}`
             : `Week to ${dateLabel(p.at, false)}`}

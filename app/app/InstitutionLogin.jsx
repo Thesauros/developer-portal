@@ -275,7 +275,9 @@ export default function InstitutionLogin() {
           <h1>Reset your password</h1>
           <p className={s.intro}>
             Use the recovery key you saved when you created the account. All
-            signed-in sessions will be closed.
+            signed-in sessions will be closed. Lost the key? Write to{" "}
+            <a href="mailto:b2b@thesauros.io">b2b@thesauros.io</a> from your
+            work email.
           </p>
           <form
             className={s.form}

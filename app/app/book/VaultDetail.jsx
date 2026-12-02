@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { allMarkets } from "../../../lib/crosschain-feed.mjs";
-import { marketColor, positionColor, spreadOver } from "../../../lib/vault-book.mjs";
+import { positionColor, spreadOver } from "../../../lib/vault-book.mjs";
 import { AllocationBar, AllocationHistory, MoneyMap } from "./charts";
 import { clock, compact, money, pct, Segmented, short, Tier } from "./parts";
 import b from "./book.module.css";
@@ -164,10 +164,9 @@ function ApprovedMarkets({ vault }) {
                 <tr key={row.key} className={b.dim}>
                   <td data-cell="vault">
                     <span className={b.market}>
-                      <i
-                        className={b.swatch}
-                        style={{ background: marketColor(row.name) }}
-                      />
+                      {/* No money here, so no part of the bar above: an
+                          empty mark, not a colour the bar does not have. */}
+                      <i className={`${b.swatch} ${b.swatchEmpty}`} />
                       {row.logo && (
                         <img
                           src={"/brand/protocols/" + row.logo + ".png"}

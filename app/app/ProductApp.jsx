@@ -41,7 +41,9 @@ const depositsOpen = process.env.NEXT_PUBLIC_THESAUROS_DEPOSITS !== "closed";
 
 // The sidebar on a desktop, the dock on a phone. Same sections, same order.
 const MAIN = ["overview", "earn", "activity", "transparency"];
-const TOOLS = ["index", "developers"];
+// Moving from a previous vault stays in the menu: the notice at the top of the
+// page can be closed, and this is then the way back to it.
+const TOOLS = ["index", "developers", "move"];
 const LABELS = {
   overview: "Portfolio",
   earn: "Earn",
@@ -108,6 +110,12 @@ const ICONS = {
       <rect x="14" y="3" width="7" height="7" rx="1.5" />
       <rect x="3" y="14" width="7" height="7" rx="1.5" />
       <path d="M17.5 14v7M14 17.5h7" />
+    </>
+  ),
+  move: (
+    <>
+      <rect x="13" y="4" width="8" height="16" rx="2" />
+      <path d="M3 12h12M11 8l4 4-4 4" />
     </>
   ),
   settings: (

@@ -272,14 +272,20 @@ export function IndexComparison({ book }) {
         />
         {referenceNote(index) && <p className={b.chartNote}>{referenceNote(index)}</p>}
       </div>
-      {!compact && verdict && days !== 30 && (
-        <p className={b.verdictLine}>
-          {days ? `Over ${days} days` : "Over the whole period"}: Thesauros{" "}
-          {pct(verdict.ours)}, the Market Average{" "}
-          {pct(verdict.index)}, <VsIndex diff={verdict.gap} />.
-        </p>
-      )}
+      {/* The verdict and the score share one column beside the chart, so a
+          verdict that comes and goes with the period never pushes the score
+          under the chart and everything below it down the page. */}
       {!compact && (
+      <div className={b.versusSide}>
+      <p className={b.verdictLine}>
+        {verdict && days !== 30 && (
+          <>
+            {days ? `Over ${days} days` : "Over the whole period"}: Thesauros{" "}
+            {pct(verdict.ours)}, the Market Average{" "}
+            {pct(verdict.index)}, <VsIndex diff={verdict.gap} />.
+          </>
+        )}
+      </p>
       <table className={`${b.table} ${b.scoreTable}`}>
         <thead>
           <tr>
@@ -320,6 +326,7 @@ export function IndexComparison({ book }) {
           )}
         </tbody>
       </table>
+      </div>
       )}
       {split?.selection != null && split?.place != null && (
         <GapSplit
@@ -451,6 +458,18 @@ export default function IndexPage({ book, navigate }) {
           )}
         </p>
       )}
+      {/* Only USDC has a vault taking deposits to set against its index: say
+          so where the comparison would be, instead of it just being gone. */}
+      {symbol !== "USDC" &&
+        (book.vaults || []).some((vault) => vault.token === symbol) &&
+        (book.vaults || [])
+          .filter((vault) => vault.token === symbol)
+          .every((vault) => vault.previous) && (
+          <p className={b.footnote}>
+            Thesauros is compared with the USDC Market Average only. The{" "}
+            {symbol} vault is a previous vault: it takes no new deposits.
+          </p>
+        )}
       {symbol === "USDC" && (
         <Section
           id="against"
@@ -494,16 +513,34 @@ export default function IndexPage({ book, navigate }) {
         }
       >
         <div className={b.tableWrap}>
+          {/* One set of columns for every grouping: Weight, Size and Rate
+              stay where they are when the grouping changes, and the name of a
+              protocol or network takes the room of market, network and asset. */}
           <table className={`${b.table} ${b.stack} ${b.indexTable}`}>
+            <colgroup>
+              <col className={b.colMarket} />
+              <col className={b.colNetwork} />
+              <col className={b.colAsset} />
+              <col className={b.colWeight} />
+              <col className={b.colNumber} />
+              <col className={b.colNumber} />
+              <col className={b.colApproved} />
+            </colgroup>
             <thead>
               <tr>
-                <th>{by === "market" ? "Market" : by === "network" ? "Network" : "Protocol"}</th>
-                {by === "market" && <th>Network</th>}
-                {by === "market" && <th>Asset</th>}
-                <th className={b.weightHead}>Weight</th>
+                {by === "market" ? (
+                  <>
+                    <th>Market</th>
+                    <th>Network</th>
+                    <th>Asset</th>
+                  </>
+                ) : (
+                  <th colSpan={3}>{by === "network" ? "Network" : "Protocol"}</th>
+                )}
+                <th>Weight</th>
                 <th className={b.num}>Size, USD</th>
                 <th className={b.num}>Rate now</th>
-                {by === "market" && <th>Approved for</th>}
+                {by === "market" ? <th>Approved for</th> : <th aria-hidden="true" />}
               </tr>
             </thead>
             <tbody>
@@ -571,7 +608,7 @@ export default function IndexPage({ book, navigate }) {
                   ))
                 : groups.map((row) => (
                     <tr key={row.name}>
-                      <td data-cell="vault">
+                      <td data-cell="vault" colSpan={3}>
                         <span className={b.market}>
                           {by === "network" && NETWORK[row.name]?.icon && (
                             <img src={NETWORK[row.name].icon} width="18" height="18" alt="" />
@@ -600,6 +637,7 @@ export default function IndexPage({ book, navigate }) {
                       <td className={b.num} data-label="Rate now">
                         {pct(row.rate)}
                       </td>
+                      <td className={b.blankCell} aria-hidden="true" />
                     </tr>
                   ))}
             </tbody>

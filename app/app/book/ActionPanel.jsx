@@ -3,11 +3,11 @@ import { typedAmount } from "../../../lib/amount-input.mjs";
 import { useEffect, useRef, useState } from "react";
 import { useConnectModal } from "@rainbow-me/rainbowkit";
 import { formatUnits } from "viem";
-import { crosschainAmount } from "../../../lib/crosschain-transactions.mjs";
 import { crosschain } from "../../../lib/crosschain-config.mjs";
 import { requestStage, REQUEST_STEPS } from "../../../lib/crosschain-feed.mjs";
 import { sharesForAmount } from "../../../lib/vault-metrics.mjs";
 import { ConnectAction } from "../wallet/WalletAccess";
+import { amountUnits, depositProblem } from "../../../lib/deposit-check.mjs";
 import { dateLabel, hourOnly, money, pct, Segmented } from "./parts";
 import { documentationHref } from "../../../lib/site-links.mjs";
 import b from "./book.module.css";
@@ -93,13 +93,18 @@ export function Notice({ vault }) {
 }
 
 // The vault takes a fixed amount of deposits per batch: say it before the
-// amount is typed, not after it is refused.
-function BatchRoom({ vault }) {
+// amount is typed, not after it is refused, and what a typed amount leaves.
+function BatchRoom({ vault, amount = 0 }) {
   if (vault.batchLimit == null) return null;
+  const room = vault.batchRoom;
   return (
     <p className={b.hint}>
       Up to {money(vault.batchLimit, 0)} USDC per batch for now
-      {vault.batchRoom != null ? `; the open batch has room for ${money(vault.batchRoom)}` : ""}.
+      {room != null ? `; the open batch has room for ${money(room)}` : ""}
+      {room != null && amount > 0 && amount <= room
+        ? `, and ${money(room - amount)} after this deposit`
+        : ""}
+      .
     </p>
   );
 }
@@ -127,10 +132,15 @@ function WrongNetwork({ vault, wallet }) {
 
 function GuestForm({ vault, action, setAction }) {
   const [amount, setAmount] = useState("");
-  // The vault takes at most this much in one batch.
-  const maxBatch = vault.batchLimit;
   const value = Number(amount.replace(/[^\d.]/g, "")) || 0;
   const closed = action === "deposit" && !vault.open.deposits;
+  // The same limits a wallet meets after signing in, said before it does.
+  const problem =
+    action === "deposit" && !closed
+      ? amount && amountUnits(amount) == null
+        ? "Enter an amount with up to 6 decimal places."
+        : depositProblem(amountUnits(amount), vault)
+      : "";
   function remember(next) {
     // Digits and one decimal point: anything else is not an amount.
     const clean = next.replace(/[^\d.]/g, "").replace(/(\..*)\./g, "$1");
@@ -165,17 +175,28 @@ function GuestForm({ vault, action, setAction }) {
               autoComplete="off"
               placeholder="0.00"
               value={amount}
+              aria-invalid={problem ? true : undefined}
+              aria-describedby="guest-amount-note"
               onChange={(event) => remember(typedAmount(event.target.value))}
             />
             {vault.token}
           </span>
         </label>
       )}
-      {!closed && action === "deposit" && value > 0 && vault.rateNow != null && (
-        <p className={b.hint}>
-          About {money((value * vault.rateNow) / 100 / 12)} {vault.token} a
-          month at today’s {pct(vault.rateNow)}, before fees. Rates change.
+      {problem ? (
+        <p className={b.hintBad} id="guest-amount-note" role="status">
+          {problem}
         </p>
+      ) : (
+        !closed &&
+        action === "deposit" &&
+        value > 0 &&
+        vault.rateNow != null && (
+          <p className={b.hint} id="guest-amount-note" role="status">
+            About {money((value * vault.rateNow) / 100 / 12)} {vault.token} a
+            month at today’s {pct(vault.rateNow)}, before fees. Rates change.
+          </p>
+        )
       )}
       <ConnectAction
         className={b.primary}
@@ -185,15 +206,9 @@ function GuestForm({ vault, action, setAction }) {
             : "Connect wallet"
         }
       />
-      {!closed && action === "deposit" &&
-        (maxBatch != null && value > maxBatch ? (
-          <p className={b.hintBad}>
-            At most {money(maxBatch, 0)} {vault.token} fit in one batch; the rest
-            can go in a later one.
-          </p>
-        ) : (
-          <BatchRoom vault={vault} />
-        ))}
+      {!closed && action === "deposit" && !problem && (
+        <BatchRoom vault={vault} amount={value} />
+      )}
       <p className={b.hint}>
         Connect a wallet, then sign a message to continue. Signing does not move
         funds.{" "}
@@ -243,21 +258,16 @@ function BatchForm({ vault, batch, action, setAction, initial, navigate, wallet 
   const heldShares = /^\d+$/.test(String(user?.shares ?? ""))
     ? BigInt(user.shares)
     : 0n;
-  let parsed = null;
-  try {
-    if (amount) parsed = crosschainAmount(amount);
-  } catch {
-    parsed = null;
-  }
+  const parsed = amountUnits(amount);
   const available = deposit ? user?.cash : user?.valueBid;
   const allowance = /^\d+$/.test(String(user?.allowance ?? ""))
     ? BigInt(user.allowance)
     : 0n;
   const needsApproval = deposit && parsed != null && allowance < parsed;
-  const minimum = chain?.limits?.minDeposit;
-  // The same room the page states, in units.
-  const room =
-    vault.batchRoom != null ? BigInt(Math.round(vault.batchRoom * 1e6)) : null;
+  // The contract's minimum as this wallet's own reading has it, else the page's.
+  const minimum = /^\d+$/.test(String(chain?.limits?.minDeposit ?? ""))
+    ? Number(chain.limits.minDeposit) / 1e6
+    : vault.minDeposit;
   const shares =
     !deposit && parsed != null && /^\d+$/.test(String(price ?? ""))
       ? useAll
@@ -280,11 +290,9 @@ function BatchForm({ vault, batch, action, setAction, initial, navigate, wallet 
         ? deposit
           ? `That is more than the ${vault.token} in your wallet on ${vault.depositNetwork}.`
           : "That is more than your balance in this vault."
-        : deposit && minimum && parsed < BigInt(minimum)
-          ? `The minimum deposit is ${money(Number(minimum) / 1e6)} USDC.`
-          : deposit && room != null && parsed > room
-            ? `This batch takes ${money(Number(room < 0n ? 0n : room) / 1e6)} USDC more.`
-            : "";
+        : deposit
+          ? depositProblem(parsed, { ...vault, minDeposit: minimum })
+          : "";
   const noGas =
     /^\d+$/.test(String(user?.eth ?? "")) && BigInt(user.eth) === 0n;
   const closed = deposit && !vault.open.deposits;
@@ -355,6 +363,8 @@ function BatchForm({ vault, batch, action, setAction, initial, navigate, wallet 
                 placeholder="0.00"
                 value={amount}
                 disabled={batch.busy}
+                aria-invalid={problem ? true : undefined}
+                aria-describedby="amount-note"
                 onChange={(event) => {
                   setAmount(typedAmount(event.target.value));
                   setUseAll(false);
@@ -378,13 +388,13 @@ function BatchForm({ vault, batch, action, setAction, initial, navigate, wallet 
               </button>
             </span>
           </label>
-          <p className={problem ? b.hintBad : b.hint} role="status">
+          <p className={problem ? b.hintBad : b.hint} id="amount-note" role="status">
             {problem ||
               (deposit
                 ? `${money(Number(user?.cash ?? 0) / 1e6)} ${vault.token} in your wallet on ${vault.depositNetwork}.`
                 : `${money(Number(user?.valueBid ?? 0) / 1e6)} USDC in this vault.`)}
           </p>
-          {deposit && !problem && <BatchRoom vault={vault} />}
+          {deposit && !problem && <BatchRoom vault={vault} amount={typed ?? 0} />}
           {!deposit && shares != null && shares > 0n && !problem && (
             <p className={b.hint}>
               About {money(typed)} USDC ({money(Number(shares) / 1e6, 4)}{" "}

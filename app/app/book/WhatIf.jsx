@@ -5,6 +5,7 @@ import { DAY } from "../../../lib/vault-metrics.mjs";
 import { PLANNED_PERFORMANCE_FEE } from "../../../lib/vault-facts.mjs";
 import { dateLabel, money, Section, Segmented, signed } from "./parts";
 import { PERIODS } from "./IndexPage";
+import { amountUnits, depositProblem } from "../../../lib/deposit-check.mjs";
 import b from "./book.module.css";
 
 // The reading of a chained series nearest a moment, within a day of it.
@@ -24,6 +25,10 @@ export default function WhatIf({ book, navigate }) {
   const [amount, setAmount] = useState("10000");
   const [days, setDays] = useState(30);
   const value = Number(amount) || 0;
+  // The calculator takes what one deposit could be: from the vault's minimum
+  // to what one batch takes. A larger sum would not have earned these rates.
+  const problem = depositProblem(amountUnits(amount), book.vault, { room: false });
+  const shown = problem || !value ? null : value;
   const ours = book.product.record.measure.series;
   const index = book.index;
   const result = useMemo(() => {
@@ -45,17 +50,18 @@ export default function WhatIf({ book, navigate }) {
   }, [ours, index, days, value]);
   if (!result) return null;
   const max = Math.max(result.gain, result.indexGain, 0.000001);
+  const cell = (number) => (shown == null ? "—" : money(number));
   const bar = (gain, color) => (
     <span className={b.gain}>
       <span className={b.gainTrack}>
         <i
           style={{
-            width: Math.max((Math.max(gain, 0) / max) * 100, 1) + "%",
+            width: shown == null ? 0 : Math.max((Math.max(gain, 0) / max) * 100, 1) + "%",
             background: color,
           }}
         />
       </span>
-      {signed(gain)}
+      {shown == null ? "—" : signed(gain)}
     </span>
   );
   return (
@@ -72,6 +78,8 @@ export default function WhatIf({ book, navigate }) {
                 value={amount}
                 onChange={(event) => setAmount(typedAmount(event.target.value, { digits: 9 }))}
                 aria-label="Amount"
+                aria-invalid={problem ? true : undefined}
+                aria-describedby={problem ? "what-if-note" : undefined}
               />
               USDC
             </span>
@@ -80,6 +88,11 @@ export default function WhatIf({ book, navigate }) {
         </div>
       }
     >
+      {problem && (
+        <p className={b.hintBad} id="what-if-note" role="status">
+          {problem}
+        </p>
+      )}
       <div className={b.tableWrap}>
         <table className={`${b.table} ${b.whatIf}`}>
           <thead>
@@ -97,13 +110,13 @@ export default function WhatIf({ book, navigate }) {
               </td>
               <td data-label="Gain">{bar(result.gain, "var(--blue)")}</td>
               <td className={b.num} data-label="Value now">
-                {money(value + result.gain)}
+                {cell(value + result.gain)}
               </td>
               <td
                 className={b.num}
                 data-label={`After the planned ${PLANNED_PERFORMANCE_FEE}% fee`}
               >
-                {money(value + result.gain * (1 - PLANNED_PERFORMANCE_FEE / 100))}
+                {cell(value + result.gain * (1 - PLANNED_PERFORMANCE_FEE / 100))}
               </td>
             </tr>
             <tr className={b.comparisonRow}>
@@ -114,7 +127,7 @@ export default function WhatIf({ book, navigate }) {
               </td>
               <td data-label="Gain">{bar(result.indexGain, "#5f7183")}</td>
               <td className={b.num} data-label="Value now">
-                {money(value + result.indexGain)}
+                {cell(value + result.indexGain)}
               </td>
               <td className={b.num} data-label="After fees">
                 <span className={b.quiet}>no fee</span>
