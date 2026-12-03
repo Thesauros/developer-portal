@@ -1,3 +1,4 @@
+import { navigationRedirect } from "../../../lib/navigation-guard.mjs";
 import { workspaceSession } from "../../../lib/auth.mjs";
 import { vaults, getVault } from "../../../lib/vault-contracts.mjs";
 import { vaultClients } from "../../../lib/vault-rpc.mjs";
@@ -9,6 +10,7 @@ import {
 import {
   confirmedAssetAmount,
   inspectEarnTransaction,
+  relayedOutcome,
   isTransactionNotFound,
   validNonce,
 } from "../../../lib/transaction-history.mjs";
@@ -79,6 +81,8 @@ async function snapshot(
   return promise;
 }
 export async function GET(request) {
+  const away = navigationRedirect(request);
+  if (away) return away;
   const session = await workspaceSession(request.headers);
   if (!session?.user.walletAddress)
     return Response.json(
@@ -286,10 +290,8 @@ export async function GET(request) {
           ? transactionResult.value
           : null;
       if (!transaction) {
-        if (receipt)
-          throw new Error(
-            "Receipt exists but transaction input is unavailable.",
-          );
+        // Load-balanced public nodes can return the receipt before the
+        // transaction; check again on the next poll.
         return Response.json(
           { status: "pending", found: false, hash },
           { headers },
@@ -313,6 +315,19 @@ export async function GET(request) {
         )
           throw new Error();
       } catch {
+        const relayed = relayedOutcome(
+          transaction,
+          receipt,
+          vault.id,
+          session.user.walletAddress,
+        );
+        if (relayed) {
+          if (receipt)
+            snapshots.delete(
+              vault.id + ":" + session.user.walletAddress.toLowerCase(),
+            );
+          return Response.json(relayed, { headers });
+        }
         return Response.json(
           {
             error: "Transaction does not match this account’s Earn operation.",
