@@ -114,11 +114,31 @@ test("version route projects only branch and SHA and fails closed in production"
     assert.equal(response.status, 200);
     assert.equal(response.headers.get("Cache-Control"), "no-store");
     assert.deepEqual(await response.json(), { branch: "migration", sha });
+    // Production is released from master and reports itself the same way.
     writeFileSync(
       join(dir, ".portal-release.json"),
-      JSON.stringify({ branch: "master", sha }),
+      JSON.stringify({
+        branch: "master",
+        sha,
+        origin: "https://developer.thesauros.io",
+        privateSetting: "never expose",
+      }),
     );
-    assert.equal((await GET()).status, 503);
+    response = await GET();
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("Cache-Control"), "no-store");
+    assert.deepEqual(await response.json(), { branch: "master", sha });
+    // Any other branch, or a malformed commit, is not a release.
+    for (const marker of [
+      { branch: "v2", sha },
+      { branch: "master", sha: "abc" },
+      { sha },
+    ]) {
+      writeFileSync(join(dir, ".portal-release.json"), JSON.stringify(marker));
+      response = await GET();
+      assert.equal(response.status, 503);
+      assert.deepEqual(await response.json(), { branch: null, sha: null });
+    }
     process.env.NODE_ENV = "development";
     response = await GET();
     assert.equal(response.status, 200);
